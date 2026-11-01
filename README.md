@@ -14,7 +14,7 @@ makes no network requests.
 - **Fast:** Avoids Node startup and WebAssembly compilation.
 - **Identical output:** Uses the same Ondine compiler and produces the same SVG.
 - **Complete:** All 33 Ondine diagram types.
-- **Simple:** Install with Cargo, or run through the Nix flake.
+- **Simple:** Use the prebuilt installer, install with Cargo, or run through the Nix flake.
 - **Markdown-aware:** Transforms fenced Mermaid blocks without modifying the source files.
 - **Build-friendly:** Fits CI jobs, Makefiles, and static-site pipelines.
 
@@ -30,16 +30,25 @@ Native startup is a few milliseconds. The table compares ASCII output against `o
 
 ## Install
 
-Prebuilt binaries for `x86_64-unknown-linux-musl` are attached to each release.
+### Prebuilt binary
 
 ```sh
-# Or build from source
+curl -fsSL https://raw.githubusercontent.com/gicrisf/ondine-cli/main/install.sh | bash
+```
+
+This installs to `~/.local/bin`. Set `ONDINE_INSTALL_DIR` to choose another
+directory, or `ONDINE_VERSION` to pin a release. Manual downloads are available
+from the [releases page](https://github.com/gicrisf/ondine-cli/releases).
+
+### Cargo
+
+```sh
 cargo install --git https://github.com/gicrisf/ondine-cli --locked --bin ondine
 ```
 
 The build requires Rust 1.97.0 or newer.
 
-## Nix
+### Nix
 
 The flake provides the package, a development shell, and a formatter:
 
@@ -70,10 +79,10 @@ cat flow.mmd | ondine > flow.svg
 ondine --ascii flow.mmd
 
 # Transforms Mermaid fences into a separate Markdown tree
-ondine markdown content --out-dir .zola-build/content
+ondine markdown content --out-dir build/content
 
 # Checks that the generated Markdown is current
-ondine markdown content --out-dir .zola-build/content --check
+ondine markdown content --out-dir build/content --check
 
 # Writes one transformed file to standard output
 ondine markdown page.md --stdout
