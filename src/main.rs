@@ -5,6 +5,7 @@
 //! parsing, layout, and SVG emission.
 
 mod ascii;
+mod markdown;
 
 use std::ffi::OsString;
 use std::fs;
@@ -13,12 +14,24 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 
-/// Renders Mermaid source to SVG or ASCII.
 #[derive(Debug, Parser)]
-#[command(name = "ondine", version, about)]
+#[command(
+    name = "ondine",
+    version,
+    about,
+    args_conflicts_with_subcommands = true
+)]
 struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+    #[command(flatten)]
+    render: RenderArgs,
+}
+
+#[derive(Debug, Args)]
+struct RenderArgs {
     /// Mermaid source files. With none, reads standard input.
     files: Vec<PathBuf>,
     /// Print diagrams as ASCII text instead of writing SVG files.
@@ -29,14 +42,27 @@ struct Cli {
     out_dir: Option<PathBuf>,
 }
 
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Render Mermaid fences in Markdown into a separate output tree.
+    Markdown(markdown::Args),
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    let now = now_millis();
 
+    match cli.command {
+        Some(Command::Markdown(args)) => markdown::run(&args, now),
+        None => run_render(cli.render, now),
+    }
+}
+
+fn run_render(cli: RenderArgs, now: f64) -> ExitCode {
     if cli.files.is_empty() {
         return render_stdin(cli.ascii);
     }
 
-    let now = now_millis();
     if !cli.ascii
         && let Some(directory) = &cli.out_dir
         && let Err(error) = fs::create_dir_all(directory)
@@ -110,8 +136,8 @@ fn render_file(file: &Path, out_dir: Option<&Path>, now: f64, ascii: bool) -> bo
 
 /// Renders `source` and reports a compiler error against `name`.
 fn render(source: &str, name: &str, now: f64) -> Option<String> {
-    match ondine_compiler::render(source, "", now) {
-        Ok(rendered) => Some(rendered.svg),
+    match compile(source, now) {
+        Ok(svg) => Some(svg),
         Err(error) => {
             if error.line > 0 {
                 eprintln!("{name}:{}:{}: {}", error.line, error.column, error.message);
@@ -123,8 +149,24 @@ fn render(source: &str, name: &str, now: f64) -> Option<String> {
     }
 }
 
+pub(crate) struct CompileError {
+    pub(crate) column: u32,
+    pub(crate) line: u32,
+    pub(crate) message: String,
+}
+
+pub(crate) fn compile(source: &str, now: f64) -> Result<String, CompileError> {
+    ondine_compiler::render(source, "", now)
+        .map(|rendered| rendered.svg)
+        .map_err(|error| CompileError {
+            column: error.column,
+            line: error.line,
+            message: error.message,
+        })
+}
+
 /// Writes `text` to standard output and returns whether it succeeded.
-fn write_stdout(text: &str) -> bool {
+pub(crate) fn write_stdout(text: &str) -> bool {
     let mut stdout = io::stdout();
     match stdout
         .write_all(text.as_bytes())
