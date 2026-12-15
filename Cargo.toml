@@ -1,10 +1,15 @@
 [package]
 name = "ondine-cli"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.97.0"
 license = "MIT"
-description = "Native command-line renderer for Ondine Mermaid diagrams."
+description = "Native command-line and shared-library renderer for Ondine Mermaid diagrams."
+
+[lib]
+name = "ondine"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "ondine"

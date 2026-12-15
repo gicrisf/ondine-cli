@@ -1,20 +1,13 @@
 //! Native command-line renderer for Ondine Mermaid diagrams.
-//!
-//! The command reads Mermaid source from files or standard input. It writes SVG to a file or
-//! standard output, or prints ASCII text to standard output. The compiler crate owns preprocessing,
-//! parsing, layout, and SVG emission.
-
-mod ascii;
-mod markdown;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::{Args, Parser, Subcommand};
+use ondine::{ascii, compile, markdown, now_millis, write_stdout};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -85,8 +78,7 @@ fn run_render(cli: RenderArgs, now: f64) -> ExitCode {
     }
 }
 
-/// Renders standard input to standard output.
-fn render_stdin(ascii: bool) -> ExitCode {
+fn render_stdin(ascii_output: bool) -> ExitCode {
     let mut source = String::new();
     if let Err(error) = io::stdin().read_to_string(&mut source) {
         eprintln!("<stdin>: {error}");
@@ -96,7 +88,7 @@ fn render_stdin(ascii: bool) -> ExitCode {
     let Some(svg) = render(&source, "<stdin>", now_millis()) else {
         return ExitCode::FAILURE;
     };
-    let output = if ascii { ascii::from_svg(&svg) } else { svg };
+    let output = if ascii_output { ascii::from_svg(&svg) } else { svg };
 
     if write_stdout(&output) {
         ExitCode::SUCCESS
@@ -105,8 +97,7 @@ fn render_stdin(ascii: bool) -> ExitCode {
     }
 }
 
-/// Renders one file and writes the SVG beside it or into `out_dir`. Returns whether it succeeded.
-fn render_file(file: &Path, out_dir: Option<&Path>, now: f64, ascii: bool) -> bool {
+fn render_file(file: &Path, out_dir: Option<&Path>, now: f64, ascii_output: bool) -> bool {
     let source = match fs::read_to_string(file) {
         Ok(source) => source,
         Err(error) => {
@@ -120,7 +111,7 @@ fn render_file(file: &Path, out_dir: Option<&Path>, now: f64, ascii: bool) -> bo
         return false;
     };
 
-    if ascii {
+    if ascii_output {
         return write_stdout(&ascii::from_svg(&svg));
     }
 
@@ -134,7 +125,6 @@ fn render_file(file: &Path, out_dir: Option<&Path>, now: f64, ascii: bool) -> bo
     true
 }
 
-/// Renders `source` and reports a compiler error against `name`.
 fn render(source: &str, name: &str, now: f64) -> Option<String> {
     match compile(source, now) {
         Ok(svg) => Some(svg),
@@ -149,38 +139,6 @@ fn render(source: &str, name: &str, now: f64) -> Option<String> {
     }
 }
 
-pub(crate) struct CompileError {
-    pub(crate) column: u32,
-    pub(crate) line: u32,
-    pub(crate) message: String,
-}
-
-pub(crate) fn compile(source: &str, now: f64) -> Result<String, CompileError> {
-    ondine_compiler::render(source, "", now)
-        .map(|rendered| rendered.svg)
-        .map_err(|error| CompileError {
-            column: error.column,
-            line: error.line,
-            message: error.message,
-        })
-}
-
-/// Writes `text` to standard output and returns whether it succeeded.
-pub(crate) fn write_stdout(text: &str) -> bool {
-    let mut stdout = io::stdout();
-    match stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-    {
-        Ok(()) => true,
-        Err(error) => {
-            eprintln!("<stdout>: {error}");
-            false
-        }
-    }
-}
-
-/// Returns the SVG path, replacing only a `.mmd` or `.mermaid` suffix.
 fn output_path(file: &Path, out_dir: Option<&Path>) -> PathBuf {
     let mut name = file.file_name().map_or_else(OsString::new, OsString::from);
 
@@ -197,11 +155,4 @@ fn output_path(file: &Path, out_dir: Option<&Path>) -> PathBuf {
         Some(directory) => directory.join(name),
         None => file.with_file_name(name),
     }
-}
-
-/// Returns the current time in milliseconds since the epoch, as gantt charts expect.
-fn now_millis() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |duration| duration.as_secs_f64() * 1000.0)
 }
