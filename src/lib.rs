@@ -7,7 +7,6 @@ use std::ffi::{CStr, CString, c_char};
 use std::io::{self, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct CompileError {
@@ -66,8 +65,6 @@ pub fn now_millis() -> f64 {
 
 pub const ONDINE_ABI_VERSION: u32 = 1;
 
-static FFI_RENDER_LOCK: Mutex<()> = Mutex::new(());
-
 unsafe fn set_error(err_out: *mut *mut c_char, message: impl Into<String>) {
     if err_out.is_null() {
         return;
@@ -114,9 +111,6 @@ where
     }
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<*mut c_char, String> {
         let source = unsafe { cstr_source(source, source_len)? };
-        let _guard = FFI_RENDER_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let text = render(source, now_ms).map_err(|error| error.formatted())?;
         unsafe { return_string(text) }
     }));
