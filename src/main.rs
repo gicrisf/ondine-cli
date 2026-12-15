@@ -88,7 +88,11 @@ fn render_stdin(ascii_output: bool) -> ExitCode {
     let Some(svg) = render(&source, "<stdin>", now_millis()) else {
         return ExitCode::FAILURE;
     };
-    let output = if ascii_output { ascii::from_svg(&svg) } else { svg };
+    let output = if ascii_output {
+        ascii::from_svg(&svg)
+    } else {
+        svg
+    };
 
     if write_stdout(&output) {
         ExitCode::SUCCESS

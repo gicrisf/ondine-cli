@@ -190,7 +190,10 @@ mod tests {
         let ascii = ondine_render_ascii(source.as_ptr(), source.len(), 0.0, &mut err);
         assert!(!ascii.is_null(), "ondine_render_ascii failed");
         assert!(err.is_null());
-        let ascii_text = unsafe { CStr::from_ptr(ascii) }.to_str().unwrap().to_string();
+        let ascii_text = unsafe { CStr::from_ptr(ascii) }
+            .to_str()
+            .unwrap()
+            .to_string();
         ondine_string_free(ascii);
         assert!(ascii_text.contains('A'));
         assert!(ascii_text.contains('B'));
